@@ -1,5 +1,5 @@
 import path from "path";
-import { readdir, readFile, writeFile } from "fs/promises";
+import { readdir, readFile, writeFile, mkdir } from "fs/promises";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "zlib";
 import { createHash } from "crypto";
 import JavaScriptObfuscator from "javascript-obfuscator";
@@ -82,9 +82,12 @@ export default function wavesPlugin() {
         .slice(0, 10);
       const swFileName = `b/${swHash}.js`;
 
+      await mkdir(distDir, { recursive: true });
       await writeFile(path.join(distDir, "build-meta.json"), JSON.stringify({ build: buildId }));
+      await mkdir(path.join(distDir, "b"), { recursive: true });
       await writeFile(path.join(distDir, swFileName), swObf);
 
+      await mkdir(distDir, { recursive: true });
       for (const [fileName, chunk] of Object.entries(bundle)) {
         if (chunk.type !== "chunk") continue;
         const filePath = path.join(distDir, fileName);
@@ -123,10 +126,12 @@ export default function wavesPlugin() {
                   const br = brotliCompressSync(new Uint8Array(buf), {
                     params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 },
                   });
+                  await mkdir(path.dirname(fullPath), { recursive: true });
                   await writeFile(fullPath + ".br", br);
                 }),
                 Promise.resolve().then(async () => {
                   const gz = gzipSync(buf, { level: 9 });
+                  await mkdir(path.dirname(fullPath), { recursive: true });
                   await writeFile(fullPath + ".gz", gz);
                 }),
               );
@@ -151,6 +156,7 @@ export default function wavesPlugin() {
         } catch {}
       }
       if (pieces.length > 0) {
+        await mkdir(path.join(distDir, "b"), { recursive: true });
         await writeFile(path.join(distDir, "b", "all.js"), pieces.join(";\n"));
       }
 
