@@ -751,10 +751,9 @@ process.on("SIGINT", gracefulShutdown);
 process.on("SIGTERM", gracefulShutdown);
 process.on("exit", killServices);
 
-server.listen(PORT, process.env.HOST || "127.0.0.1", () => {
-  console.log(
-    `server listening on ${PORT}!! ~ caching: ${CACHING_ENABLED ? "yes" : "no"}`,
-  );
+const port = process.env.PORT || 3000;
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Waves is successfully running on port ${port}`);
 
   if (NODE_ENV === "development") {
     spawnServices();
