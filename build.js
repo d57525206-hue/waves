@@ -1,6 +1,7 @@
 import path from "path";
-import { readdir } from "fs/promises";
-import { brotliCompressSync, constants as zlibConstants } from "zlib";
+import { readdir, readFile, writeFile } from "fs/promises";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "zlib";
+import { createHash } from "crypto";
 import JavaScriptObfuscator from "javascript-obfuscator";
 
 const { obfuscate } = JavaScriptObfuscator;
@@ -36,7 +37,7 @@ const SW_MODULES = [
 ];
 
 export default function wavesPlugin() {
-  const buildId = new Bun.CryptoHasher("sha1").update(Date.now() + Math.random().toString()).digest("hex").slice(0, 8);
+  const buildId = createHash("sha1").update(Date.now() + Math.random().toString()).digest("hex").slice(0, 8);
   let distDir;
   let swSrcDir;
   let projectRoot;
@@ -64,7 +65,7 @@ export default function wavesPlugin() {
       }
 
       const modSources = await Promise.all(
-        SW_MODULES.map((mod) => Bun.file(path.join(swSrcDir, mod)).text()),
+        SW_MODULES.map((mod) => readFile(path.join(swSrcDir, mod), "utf-8")),
       );
       let swCode = modSources.join("\n");
       swCode = swCode
@@ -75,21 +76,21 @@ export default function wavesPlugin() {
         );
 
       const swObf = obfuscate(swCode, CONFIG).getObfuscatedCode();
-      const swHash = new Bun.CryptoHasher("md5")
+      const swHash = createHash("md5")
         .update(swObf)
         .digest("hex")
         .slice(0, 10);
       const swFileName = `b/${swHash}.js`;
 
-      await Bun.write(path.join(distDir, "build-meta.json"), JSON.stringify({ build: buildId }));
-      await Bun.write(path.join(distDir, swFileName), swObf);
+      await writeFile(path.join(distDir, "build-meta.json"), JSON.stringify({ build: buildId }));
+      await writeFile(path.join(distDir, swFileName), swObf);
 
       for (const [fileName, chunk] of Object.entries(bundle)) {
         if (chunk.type !== "chunk") continue;
         const filePath = path.join(distDir, fileName);
         let code;
         try {
-          code = await Bun.file(filePath).text();
+          code = await readFile(filePath, "utf-8");
         } catch {
           continue;
         }
@@ -103,7 +104,7 @@ export default function wavesPlugin() {
           .replace(/(['"`])\.\/b\/sw\.js\1/g, `$1./${swFileName}$1`)
           .replace(/(['"`])\/b\/sw\.js\1/g, `$1/${swFileName}$1`);
 
-        await Bun.write(filePath, code);
+        await writeFile(filePath, code);
       }
 
       const compressJobs = [];
@@ -116,17 +117,17 @@ export default function wavesPlugin() {
             if (entry.isDirectory()) {
               await scanDir(fullPath);
             } else if (/\.(js|css|html|mjs)$/.test(entry.name)) {
-              const buf = await Bun.file(fullPath).arrayBuffer();
+              const buf = await readFile(fullPath);
               compressJobs.push(
                 Promise.resolve().then(async () => {
                   const br = brotliCompressSync(new Uint8Array(buf), {
                     params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 },
                   });
-                  await Bun.write(fullPath + ".br", br);
+                  await writeFile(fullPath + ".br", br);
                 }),
                 Promise.resolve().then(async () => {
-                  const gz = Bun.gzipSync(buf, { level: 9 });
-                  await Bun.write(fullPath + ".gz", gz);
+                  const gz = gzipSync(buf, { level: 9 });
+                  await writeFile(fullPath + ".gz", gz);
                 }),
               );
             }
@@ -143,14 +144,14 @@ export default function wavesPlugin() {
       const pieces = [];
       for (const p of bundleInputs) {
         try {
-          let code = await Bun.file(p).text();
+          let code = await readFile(p, "utf-8");
           code = code.replace(/\r\n/g, "\n");
           code = code.replace(/^\/\/# sourceMappingURL=.*$/gm, "").trim();
           pieces.push(code);
         } catch {}
       }
       if (pieces.length > 0) {
-        await Bun.write(path.join(distDir, "b", "all.js"), pieces.join(";\n"));
+        await writeFile(path.join(distDir, "b", "all.js"), pieces.join(";\n"));
       }
 
       await scanDir(distDir);
