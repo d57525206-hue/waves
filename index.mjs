@@ -751,7 +751,7 @@ process.on("SIGINT", gracefulShutdown);
 process.on("SIGTERM", gracefulShutdown);
 process.on("exit", killServices);
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env.HOST || "127.0.0.1", () => {
   console.log(
     `server listening on ${PORT}!! ~ caching: ${CACHING_ENABLED ? "yes" : "no"}`,
   );
